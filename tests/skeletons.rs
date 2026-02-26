@@ -1754,6 +1754,77 @@ uuid = { version = "=0.8.0", features = ["v4"] }
     // with multiple binaries is probably a good idea here!
 }
 
+#[test]
+pub fn specifying_member_excludes_unrelated_manifests() {
+    // Arrange: Create a workspace with two independent crates
+    let project = CargoWorkspace::new()
+        .manifest(
+            ".",
+            r#"
+[workspace]
+members = [
+    "foo",
+    "bar",
+]
+"#,
+        )
+        .bin_package(
+            "foo",
+            r#"
+[package]
+name = "foo"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+either = "1.0"
+"#,
+        )
+        .bin_package(
+            "bar",
+            r#"
+[package]
+name = "bar"
+version = "0.1.0"
+edition = "2021"
+"#,
+        )
+        .build();
+
+    // Act: Prepare skeleton only for bar
+    let skeleton = Skeleton::derive(project.path(), Some("bar".to_string())).unwrap();
+
+    // Assert: The skeleton should NOT contain foo's manifest since foo is unrelated
+    let manifest_paths: Vec<_> = skeleton
+        .manifests
+        .iter()
+        .map(|m| m.relative_path.to_str().unwrap())
+        .collect();
+    
+    // Should contain root and bar only
+    assert!(
+        manifest_paths.contains(&"Cargo.toml"),
+        "Should contain root Cargo.toml: {:?}",
+        manifest_paths
+    );
+    assert!(
+        manifest_paths.contains(&"bar/Cargo.toml"),
+        "Should contain bar/Cargo.toml: {:?}",
+        manifest_paths
+    );
+    assert!(
+        !manifest_paths.contains(&"foo/Cargo.toml"),
+        "Should NOT contain unrelated foo/Cargo.toml: {:?}",
+        manifest_paths
+    );
+    assert_eq!(
+        2,
+        skeleton.manifests.len(),
+        "Expected exactly 2 manifests (root + bar), got: {:?}",
+        manifest_paths
+    );
+}
+
 struct BuiltWorkspace {
     directory: TempDir,
 }
